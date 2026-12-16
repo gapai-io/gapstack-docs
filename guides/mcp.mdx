@@ -1,10 +1,177 @@
 ---
-title: "MCP"
-description: "MCP documentation is coming soon."
+title: "MCP server"
+description: "Connect Claude, Cursor, VS Code, or any MCP client to Gapstack. Manage projects, environments, resources, deploys, and costs from your AI assistant."
 icon: "/images/mcp-icon.svg"
-tag: "Coming soon"
 ---
 
-<Info>
-  This section is coming soon. We will publish MCP documentation here when it is ready.
-</Info>
+The Gapstack MCP server lets an AI assistant work in your Gapstack organization through the [Model Context Protocol](https://modelcontextprotocol.io). You can ask it to list environments, add resources, set environment variables, deploy, follow a workflow, or report AWS costs.
+
+The assistant acts with your Gapstack permissions. Every change still deploys to **your own AWS account**, in the environment's account and region.
+
+## Server URL
+
+```text
+https://api.gapstack.dev/stack/mcp
+```
+
+The server uses the Streamable HTTP transport. You do not need an API key. The first time your client connects, it opens a browser window where you sign in to Gapstack and choose an **organization**.
+
+<Note>
+  Each connection works in one organization. To work in another organization, disconnect and connect again, then choose the other organization.
+</Note>
+
+## Connect your client
+
+<Tabs>
+  <Tab title="Claude Code">
+    Run this command in your terminal:
+
+    ```bash
+    claude mcp add --transport http gapstack https://api.gapstack.dev/stack/mcp
+    ```
+
+    Start Claude Code, run `/mcp`, select **gapstack**, and complete the sign-in in your browser.
+  </Tab>
+  <Tab title="Claude.ai and Claude Desktop">
+    <Steps>
+      <Step title="Add a custom connector">
+        Open **Settings** > **Connectors**, then click **Add custom connector**.
+      </Step>
+      <Step title="Enter the server">
+        Set **Name** to `Gapstack` and **URL** to `https://api.gapstack.dev/stack/mcp`. Click **Add**.
+      </Step>
+      <Step title="Sign in">
+        Click **Connect**, sign in to Gapstack, and choose your organization.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="Cursor">
+    Add the server to `~/.cursor/mcp.json`, or to `.cursor/mcp.json` in your project:
+
+    ```json
+    {
+      "mcpServers": {
+        "gapstack": {
+          "url": "https://api.gapstack.dev/stack/mcp"
+        }
+      }
+    }
+    ```
+
+    Open **Cursor Settings** > **MCP** and click **Connect** next to **gapstack** to sign in.
+  </Tab>
+  <Tab title="VS Code">
+    Add the server to `.vscode/mcp.json` in your workspace:
+
+    ```json
+    {
+      "servers": {
+        "gapstack": {
+          "type": "http",
+          "url": "https://api.gapstack.dev/stack/mcp"
+        }
+      }
+    }
+    ```
+
+    Click **Start** above the server entry and complete the sign-in in your browser.
+  </Tab>
+</Tabs>
+
+To check the connection, ask your assistant: "Which Gapstack organization am I connected to?" It calls `tenant_list` and returns the organization name.
+
+## What you can ask
+
+- "List my projects and their environments."
+- "Add a DynamoDB table called `orders` to the `dev` environment of `checkout`."
+- "Set `LOG_LEVEL=debug` on the `staging` environment."
+- "Deploy `dev` and tell me when the workflow finishes."
+- "Why did the last deploy of `prod` fail?"
+- "How much did the `checkout` project cost in AWS last month, by environment?"
+
+## Tools
+
+### Organization
+
+| Tool | What it does |
+| --- | --- |
+| `tenant_list` | Shows the organization this connection works in, and whether Gapstack is active there. |
+| `summary_get` | Returns dashboard counts: projects, environments, resources, and recent deployments. |
+
+### Projects
+
+| Tool | What it does |
+| --- | --- |
+| `project_list` | Lists projects with their AWS account, default region, and status. |
+| `project_get` | Gets one project, including its budget, cost alerts, environment variables, and integrations. |
+| `project_create` | Creates a project in an AWS account that is already connected. New projects start as `ALPHA`. |
+| `project_update` | Changes a project's name, description, domain, default account or region, budget, cost alerts, or status (`ALPHA`, `BETA`, `RELEASE`). |
+| `project_environment_list` | Lists the environments of one project. |
+| `project_lambda_list` | Lists the Lambda resources of one project across its environments. |
+| `project_env_var_set` | Creates or overwrites project environment variables. |
+
+### Environments
+
+| Tool | What it does |
+| --- | --- |
+| `environment_list` | Lists every environment in the organization. |
+| `environment_get` | Gets one environment: project, AWS account and region, status, environment variables, stack details, and last workflow. |
+| `environment_create` | Creates an environment in a project. Gapstack deploys its artifacts S3 bucket and OpenID Connect IAM role in the target AWS account and region. |
+| `environment_update` | Renames an environment or changes its description. |
+| `environment_env_var_set` | Creates or overwrites environment variables. They override project variables with the same name. |
+| `environment_deploy` | Deploys the environment's resources and variables to AWS. |
+| `environment_resource_list` | Lists an environment's resources and their status. |
+| `environment_audit_log_list` | Lists who deployed or changed what in an environment, newest first. |
+
+### Resources
+
+| Tool | What it does |
+| --- | --- |
+| `resource_schema` | Returns the create and update schema for a resource type. Without a type, lists the supported types. |
+| `resource_create` | Adds a resource to an environment. |
+| `resource_update` | Changes fields of a resource. Send only the fields you want to change. |
+| `resource_get` | Gets one resource with its configuration, status, and stack details. |
+| `resource_list` | Lists every resource in the organization. |
+
+Supported resource types are `api_gateway`, `cognito`, `cron`, `dynamodb`, `ecs_image`, `event_bus`, `lambda`, `opensearch`, `parameter`, `postgres`, `pub_sub`, `role`, `s3`, and `secrets`. See [Supported resources](/guides/supported-resources) for details.
+
+### Deployments and costs
+
+| Tool | What it does |
+| --- | --- |
+| `workflow_list` | Lists deployment workflows for one environment or the whole organization, with their status. |
+| `workflow_get` | Gets one workflow in full, including each step and the CloudFormation templates. When a deploy fails, the step records explain why. |
+| `cost_get` | Reports AWS costs for a period, by project, environment, or resource, at hourly, daily, or monthly granularity. |
+
+## How changes reach AWS
+
+Creating or updating a resource only records it in Gapstack. Nothing changes in AWS until you deploy the environment.
+
+1. `resource_create` or `resource_update` sets the resource status to `DEFINED` or `MODIFIED`.
+2. `environment_deploy` queues a deploy of the whole environment.
+3. The workflow moves through `PENDING` and `RUNNING` to `COMPLETED`, or to `FAILED` or `ROLLBACK`.
+4. Deployed resources show `DEPLOYED`, and their stack details hold the AWS names, ARNs, and URLs.
+
+Environment variable changes also take effect on the next deploy. See [Workflows](/guides/workflows) and [Environment variables](/guides/environment-variables).
+
+<Warning>
+  Before every deploy, the assistant reads the environment and shows you its name, project, AWS account ID, and region. It deploys only after you confirm. Check the account and region before you approve.
+</Warning>
+
+<Warning>
+  Some updates replace the AWS resource on the next deploy, such as changing a DynamoDB key or an S3 bucket name. Replacing a resource can delete its data.
+</Warning>
+
+## Safety and limits
+
+- **Deletes stay in the UI.** The MCP server cannot delete projects, environments, resources, or environment variables. Delete them in the [Gapstack dashboard](https://app.gapstack.dev/).
+- **One deploy at a time.** A deploy is rejected while another deploy of the same environment is pending or running.
+- **Retries can duplicate resources.** `resource_create` is not idempotent. If a call returns an unclear result, ask the assistant to list the environment's resources before it tries again.
+- **Last write wins.** `resource_update` has no concurrency check. An edit made in the dashboard at the same moment can be overwritten.
+- **Secrets pass through the conversation.** Values you send, such as secret or parameter values, are visible to your AI client. Tools return sensitive environment variable values as stored. The assistant is instructed not to repeat them, but treat the conversation as containing them.
+- **Webhooks still fire.** Resource changes made through MCP are sent to the environment's configured [webhooks](/guides/webhooks).
+- **Cost alerts can create a stack.** Turning on cost alerts in `project_create` or `project_update` can start a budget stack in the project's AWS account.
+
+<Tip>
+  Environments and resources have two identifiers: `id` and `sk`. Tools that take an `environment_id`, `resource_id`, or `workflow_id` expect the `sk` value. Your assistant handles this, but use `sk` if you pass IDs yourself.
+</Tip>
