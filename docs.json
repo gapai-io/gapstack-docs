@@ -242,10 +242,6 @@
       {
         "label": "Changelog",
         "href": "/changelog"
-      },
-      {
-        "label": "Swagger",
-        "href": "https://9nr7sbhimh.execute-api.us-west-1.amazonaws.com/prod/swagger/"
       }
     ],
     "primary": {
